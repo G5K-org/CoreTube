@@ -101,13 +101,22 @@ class Keys:
         return [(key, 0)]
 
 
+# Kodi's "device_type" setting to cec-client's --type.
+DEVICE_TYPES = {"36051": "r", "36052": "p", "36053": "t"}
+
+
 def kodi_settings(path):
-    """(enabled, device name) from Kodi's CEC adapter settings; Kodi's defaults
-    when the file is missing or unreadable."""
+    """(enabled, device name, device type) from Kodi's CEC adapter settings;
+    Kodi's defaults when the file is missing or unreadable. The type decides the
+    CEC address: a TV keeps sending the buttons to the one Kodi had."""
     values = {}
     try:
         for setting in ElementTree.parse(path).getroot().iter("setting"):
             values[setting.get("id")] = setting.get("value")
     except (OSError, ElementTree.ParseError):
         pass
-    return values.get("enabled", "1") != "0", values.get("device_name") or "CoreELEC"
+    return (
+        values.get("enabled", "1") != "0",
+        values.get("device_name") or "CoreELEC",
+        DEVICE_TYPES.get(values.get("device_type"), "r"),
+    )

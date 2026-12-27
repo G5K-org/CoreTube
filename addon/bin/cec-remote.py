@@ -60,17 +60,18 @@ def send(fd, events):
         )
 
 
-def listen(fd, name):
+def listen(fd, name, device_type):
     client = subprocess.Popen(
-        ["cec-client", "-t", "p", "-o", name, "-d", "8"],
+        ["cec-client", "-t", device_type, "-o", name, "-d", "8"],
         stdin=subprocess.PIPE,  # kept open: cec-client reads commands from it
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
-        text=True,
-        bufsize=1,
+        bufsize=0,
     )
     print(f"cec remote: listening as '{name}'", flush=True)
     keys = cec_remote.Keys()
+    active = False
+    rest = b""
     while True:
         ready, _, _ = select.select(
             [client.stdout], [], [], keys.timeout(time.monotonic())
@@ -79,18 +80,30 @@ def listen(fd, name):
         if not ready:
             send(fd, keys.tick(now))
             continue
-        line = client.stdout.readline()
-        if not line:
+        # Read the pipe itself: a buffered readline() takes in several lines but
+        # returns one, and select() does not see the rest. Every button press
+        # would then only bring up an older line.
+        data = os.read(client.stdout.fileno(), 65536)
+        if not data:
             break
-        frame = cec_remote.received_frame(line)
-        if frame:
-            send(fd, keys.frame(frame, now))
+        *lines, rest = (rest + data).split(b"\n")
+        for line in lines:
+            line = line.decode("utf-8", "replace")
+            if not active and "waiting for input" in line:
+                # A TV sends its remote's buttons only to the active source, and
+                # cec-client does not claim that by itself as Kodi does.
+                active = True
+                client.stdin.write(b"as\n")
+                print("cec remote: now the TV's active source", flush=True)
+            frame = cec_remote.received_frame(line)
+            if frame:
+                send(fd, keys.frame(frame, now))
     send(fd, keys.tick(float("inf")))
     print(f"cec remote: cec-client ended ({client.wait()})", flush=True)
 
 
 def main(settings):
-    enabled, name = cec_remote.kodi_settings(settings)
+    enabled, name, device_type = cec_remote.kodi_settings(settings)
     if not enabled:
         print("cec remote: off (CEC is off in Kodi's settings)", flush=True)
         return 0
@@ -105,7 +118,7 @@ def main(settings):
     if os.fork():
         return 0
     try:
-        listen(fd, name)
+        listen(fd, name, device_type)
     except OSError as error:
         print(f"cec remote: stopped ({error})", flush=True)
     return 0

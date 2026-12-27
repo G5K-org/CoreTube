@@ -2,9 +2,12 @@
 import importlib.util
 import os
 import pathlib
+import select
 import struct
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -108,7 +111,7 @@ class RunnerTests(unittest.TestCase):
             client.chmod(0o755)
             read, write = os.pipe()
             with mock.patch.dict(os.environ, {"PATH": folder}):
-                runner.listen(write, "CoreELEC")
+                runner.listen(write, "CoreELEC", "r")
             os.close(write)
             data = os.read(read, 4096)
             os.close(read)
@@ -125,6 +128,47 @@ class RunnerTests(unittest.TestCase):
                 (1, KEY_ENTER, 0), (0, 0, 0),
             ],
         )  # fmt: skip
+
+    def test_no_line_waits_for_the_next_one(self):
+        # cec-client writes several lines at once, then stays silent: the button
+        # must arrive all the same, and the box must become the active source.
+        runner = load_runner()
+        with tempfile.TemporaryDirectory() as folder:
+            client = pathlib.Path(folder) / "cec-client"
+            client.write_text(
+                "#!/bin/sh\n"
+                "printf 'waiting for input\\nTRAFFIC: [ 1]\\t<< 10:8f\\n"
+                "TRAFFIC: [ 2]\\t>> 01:44:00\\nTRAFFIC: [ 3]\\t>> 01:45\\n'\n"
+                f'read -r command; echo "$command" > {folder}/command\n'
+                "read -r never\n"
+            )
+            client.chmod(0o755)
+            read, write = os.pipe()
+            started = []
+            popen = runner.subprocess.Popen
+
+            def start(*args, **kwargs):
+                started.append(popen(*args, **kwargs))
+                return started[0]
+
+            with (
+                mock.patch.dict(os.environ, {"PATH": folder}),
+                mock.patch.object(runner.subprocess, "Popen", start),
+            ):
+                thread = threading.Thread(
+                    target=runner.listen, args=(write, "CoreELEC", "r"), daemon=True
+                )
+                thread.start()
+                ready, _, _ = select.select([read], [], [], 5)
+                time.sleep(0.3)
+                data = os.read(read, 4096) if ready else b""
+                started[0].kill()
+                thread.join(5)
+            os.close(write)
+            os.close(read)
+            command = pathlib.Path(folder) / "command"
+            self.assertEqual(command.read_text(), "as\n")
+        self.assertEqual(len(data), 4 * struct.calcsize("@llHHi"))
 
     def test_off_without_cec(self):
         runner = load_runner()
@@ -144,14 +188,18 @@ class SettingsTests(unittest.TestCase):
     def test_kodi_cec_settings(self):
         with tempfile.TemporaryDirectory() as folder:
             path = pathlib.Path(folder) / "cec_CEC_Adapter.xml"
-            self.assertEqual(cec_remote.kodi_settings(path), (True, "CoreELEC"))
+            defaults = (True, "CoreELEC", "r")
+            self.assertEqual(cec_remote.kodi_settings(path), defaults)
             path.write_text(
                 '<settings>\n    <setting id="device_name" value="Living room"/>\n'
+                '    <setting id="device_type" value="36052"/>\n'
                 '    <setting id="enabled" value="0"/>\n</settings>\n'
             )
-            self.assertEqual(cec_remote.kodi_settings(path), (False, "Living room"))
+            self.assertEqual(
+                cec_remote.kodi_settings(path), (False, "Living room", "p")
+            )
             path.write_text("not xml")
-            self.assertEqual(cec_remote.kodi_settings(path), (True, "CoreELEC"))
+            self.assertEqual(cec_remote.kodi_settings(path), defaults)
 
 
 if __name__ == "__main__":
