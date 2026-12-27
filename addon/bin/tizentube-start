@@ -7,7 +7,7 @@
 # WebKit add-on's webkit-start. Optional overrides go in $ADDON_HOME/env, e.g.
 # TIZENTUBE_ARGS (extra Cobalt switches) and TIZENTUBE_USER_AGENT (the user
 # agent sent to YouTube, which decides the streams it serves; default.py sets a
-# Fire TV Cube one, and an empty value gives Cobalt's own).
+# Samsung TV one, and an empty value gives Cobalt's own).
 
 . /etc/profile
 oe_setup_addon browser.tizentube
@@ -62,6 +62,23 @@ if [ "$(kodi_setting audiooutput.passthrough)" = true ] && [ -n "${TIZENTUBE_PAS
   [ "$(kodi_setting audiooutput.eac3passthrough)" = true ] && TIZENTUBE_PASSTHROUGH="${TIZENTUBE_PASSTHROUGH} eac3"
 fi
 
+# On a normal quit Kodi tells the TV over HDMI-CEC to switch off (its "devices to
+# power off during shutdown"). It skips that when it restarts itself, so ask for a
+# restart, and stop the unit before systemd starts Kodi again.
+# Kodi has saved everything once it logs "Application stopped". Add-on threads
+# that hang can keep the process for another minute, or make it crash and write a
+# core dump: end what is left instead of waiting for it.
+kodi_log="${HOME}/.kodi/temp/kodi.log"
+kodi-send --action=RestartApp > /dev/null 2>&1
+n=0
+while pidof kodi.bin > /dev/null && [ "${n}" -lt 150 ]; do
+  grep -q "Application stopped" "${kodi_log}" 2>/dev/null && break
+  sleep 0.2
+  n=$((n + 1))
+done
+systemctl --no-block stop kodi
+sleep 1
+pidof kodi.bin > /dev/null && systemctl kill --signal=KILL kodi
 systemctl stop kodi
 
 # The display mode as Kodi left it. Auto frame rate changes it; tizentube-stop

@@ -17,11 +17,12 @@ sys.path.insert(0, os.path.join(addon_dir, 'resources', 'lib'))
 import display_modes
 
 DISP_CAP = '/sys/class/amhdmitx/amhdmitx0/disp_cap'
-# Cobalt identifies as a Fire TV Cube (2019): YouTube buffers much better for it
-# than for Cobalt's own user agent. TIZENTUBE_USER_AGENT in the env file overrides it.
-FIRE_TV_USER_AGENT = ('Mozilla/5.0 (RDK; Linux 4.9.269) Cobalt/27.lts.10.1041863-qa (unlike Gecko) '
-                      'v8/13.8.258.54-jit gles Evergreen/1.0.0 Evergreen-Lite Evergreen-Uncompressed '
-                      'Starboard/18, Amazon_ATV_S922X_2019/AFTR (Amazon, AFTR, Wireless)')
+# YouTube decides by the user agent which streams it serves. As a Fire TV Cube (what
+# upstream sends) it only gets Widevine-protected ones, which do not play without
+# Android's Widevine; as a Samsung TV it gets plain ones, up to 2160p60 HDR (tested
+# 2026-12-27). TIZENTUBE_USER_AGENT in the env file overrides it.
+TV_USER_AGENT = ('Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) '
+                 '76.0.3809.146/6.0 TV Safari/537.36')
 
 
 def read_disp_cap():
@@ -78,7 +79,7 @@ def start():
          'TIZENTUBE_MAX_VIDEO_HEIGHT': '' if max_height == 'auto' else max_height,
          # Playback waits this long after an auto frame rate mode switch, as in Kodi.
          'TIZENTUBE_SWITCH_DELAY_MS': str(switch_delay_ms()),
-         'TIZENTUBE_USER_AGENT': FIRE_TV_USER_AGENT}
+         'TIZENTUBE_USER_AGENT': TV_USER_AGENT}
   # Cobalt needs the framebuffer, so Kodi stops while it runs. A separate systemd
   # unit keeps Cobalt alive when Kodi stops, and ExecStopPost brings Kodi back
   # however Cobalt ends (exit, crash or `systemctl stop tizentube`).
