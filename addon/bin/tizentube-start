@@ -152,6 +152,8 @@ export HOME="${ADDON_HOME}"
   echo "passthrough: ${TIZENTUBE_PASSTHROUGH:-off}${TIZENTUBE_PASSTHROUGH:+ to ${TIZENTUBE_PASSTHROUGH_DEVICE}}"
   # Kodi has let go of CEC; the remote's keyboard must exist before Cobalt starts.
   python3 "${ADDON_DIR}/bin/cec-remote.py" "${kodi_cec_settings}"
+  # YouTube's "device no longer fully supported" notice; waits for Cobalt's page.
+  python3 "${ADDON_DIR}/bin/hide-notice.py" &
   # The user agent holds spaces and ';', so it goes over as one argument.
   export ADDON_DIR
   exec python3 "${ADDON_DIR}/bin/android-drm-run.py" "${ADDON_DIR}/cobalt/cobalt" --evergreen_lite \

@@ -20,9 +20,11 @@ DISP_CAP = '/sys/class/amhdmitx/amhdmitx0/disp_cap'
 # YouTube decides by the user agent which streams it serves. As a Fire TV Cube (what
 # upstream sends) it only gets Widevine-protected ones, which do not play without
 # Android's Widevine; as a Samsung TV it gets plain ones, up to 2160p60 HDR (tested
-# 2026-12-27). TIZENTUBE_USER_AGENT in the env file overrides it.
-TV_USER_AGENT = ('Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) '
-                 '76.0.3809.146/6.0 TV Safari/537.36')
+# 2026-12-27). Any TV that YouTube knows as a current one gets protected streams; the
+# others get a notice about their age, which bin/hide-notice.py removes.
+# TIZENTUBE_USER_AGENT in the env file overrides it.
+TV_USER_AGENT = ('Mozilla/5.0 (SMART-TV; LINUX; Tizen 9.0) AppleWebKit/537.36 (KHTML, like Gecko) '
+                 '120.0.6099.5/9.0 TV Safari/537.36')
 
 
 def read_disp_cap():
